@@ -87,9 +87,11 @@ function blockVal(H) {
 
 let tt, nodes;
 let CAP = 60000;
+let DEADLINE = 0;
 
 function ab(H, E, p, pass, al, be, B, k0, d) {
   if (++nodes > CAP) throw 'cap';
+  if (DEADLINE && Date.now() >= DEADLINE) throw 'budget';
   if (d <= 0) {
     const v = H.map(pips);
     return cfg.team == 1
@@ -138,7 +140,7 @@ function ab(H, E, p, pass, al, be, B, k0, d) {
 function solve(H, ms) {
   let out = null;
   nodes = 0;
-  for (const d of [8, 12, 16, 22, 99]) {
+  for (const d of [8, 12, 16]) {
     try {
       tt = new Map();
       out = ms.map(([i, , F]) => {
@@ -148,7 +150,7 @@ function solve(H, ms) {
         return g + (G[0] ? ab(G, F, 1, 0, -999, 999, H.B, 0, d) : outVal(G, 0));
       });
     } catch (e) {
-      if (e != 'cap') throw e;
+      if (e != 'cap' && e != 'budget') throw e;
       break;
     }
   }

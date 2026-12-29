@@ -614,7 +614,10 @@ static NSString *GeographicLabelForEnd(CGRect endRect, CGRect otherRect) {
             int tw = a.x1 - a.x0;
             int th = a.y1 - a.y0;
             float shortS = (float)(tw < th ? tw : th);
-            float pad = shortS * 0.60f;
+            // Adjacent tiles can have a visible gap after scaling and dimming.
+            // A slightly wider connection tolerance prevents one real chain
+            // from being mistaken for three or four separate open ends.
+            float pad = shortS * 0.92f;
 
             float ax = a.isVertical ? (a.x0 + tw * 0.5f) : (float)a.x0;
             float ay = a.isVertical ? (float)a.y0 : (a.y0 + th * 0.5f);
