@@ -1,4 +1,6 @@
 #import "ScreenScanner.h"
+#import "DominoV2Calibration.h"
+#import "DominoV2TileRecognizer.h"
 #import <CoreGraphics/CoreGraphics.h>
 #include <stdlib.h>
 #include <string.h>
@@ -750,9 +752,45 @@ static NSString *GeographicLabelForEnd(CGRect endRect, CGRect otherRect) {
 
         CGImageRef cgImage = CGImageRetain(snapshot.CGImage);
         CGFloat scale = snapshot.scale > 0 ? snapshot.scale : 2.0;
+        UIWindow *hostWindow = [self findMainAppWindow];
 
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            DominoScanResult *result = [self analyzeCGImage:cgImage scale:scale snapshot:snapshot];
+            DominoV2Calibration calibration = [DominoV2Calibrator calibrationForWindow:hostWindow
+                                                                                imageSize:CGSizeMake(CGImageGetWidth(cgImage), CGImageGetHeight(cgImage))
+                                                                                   scale:scale];
+            DominoV2TileRecognizer *recognizer = [DominoV2TileRecognizer new];
+            DominoV2ScanState *v2 = [recognizer recognizeImage:cgImage calibration:calibration];
+            DominoScanResult *result = [[DominoScanResult alloc] init];
+            result.snapshot = snapshot;
+            result.handTileRects = @{};
+            result.end0Value = v2.endsKnown ? v2.end0 : -1;
+            result.end1Value = v2.endsKnown ? v2.end1 : -1;
+            result.debugSummary = v2.diagnostic ?: @"V2: لا توجد قراءة";
+            result.statusMessage = v2.valid ? @"V2: القراءة اجتازت الفحوص" : (v2.diagnostic ?: @"V2: القراءة مرفوضة");
+
+            NSMutableArray<NSNumber *> *mine = [NSMutableArray array];
+            NSMutableDictionary<NSNumber *, NSValue *> *rects = [NSMutableDictionary dictionary];
+            for (DominoV2TileObservation *tile in v2.hand) {
+                [mine addObject:@(tile.tileIndex)];
+                rects[@(tile.tileIndex)] = [NSValue valueWithCGRect:tile.rect];
+            }
+            result.handTileRects = [rects copy];
+            NSMutableArray<NSNumber *> *played = [NSMutableArray array];
+            for (DominoV2TileObservation *tile in v2.board) [played addObject:@(tile.tileIndex)];
+            if (v2.endsKnown) {
+                result.end0Label = @"طرف V2";
+                result.end1Label = @"طرف V2";
+            }
+            if (v2.valid) {
+                NSMutableDictionary *state = [NSMutableDictionary dictionaryWithDictionary:@{
+                    @"mine": mine,
+                    @"played": played,
+                    @"handCounts": v2.handCounts ?: @[]
+                }];
+                if (v2.endsKnown) state[@"ends"] = @[@(v2.end0), @(v2.end1)];
+                if (v2.endsKnown) state[@"endLabels"] = @[@"طرف V2", @"طرف V2"];
+                result.detectedState = state;
+            }
             CGImageRelease(cgImage);
 
             dispatch_async(dispatch_get_main_queue(), ^{

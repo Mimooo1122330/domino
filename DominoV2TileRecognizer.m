@@ -102,6 +102,41 @@ static int DetectRects(const uint8_t *mask, int W, int H, CGRect region, V2Rect 
     for(int i=0;i<handN;i++){int a=PipCount(gray,W,H,handRects[i],YES),b=PipCount(gray,W,H,handRects[i],NO),idx=TileIndex(a,b);if(idx<0)continue;DominoV2TileObservation*t=[DominoV2TileObservation new];t.tileIndex=idx;t.pipA=a;t.pipB=b;t.rect=CGRectMake(handRects[i].x0/c.scale,handRects[i].y0/c.scale,(handRects[i].x1-handRects[i].x0)/c.scale,(handRects[i].y1-handRects[i].y0)/c.scale);t.confidence=(a>=0&&b>=0)?.92f:.35f;t.zone=@"hand";if(![used containsObject:@(idx)]){[used addObject:@(idx)];[hand addObject:t];confSum+=t.confidence;}}
     for(int i=0;i<boardN;i++){int a=PipCount(gray,W,H,boardRects[i],YES),b=PipCount(gray,W,H,boardRects[i],NO),idx=TileIndex(a,b);if(idx<0)continue;DominoV2TileObservation*t=[DominoV2TileObservation new];t.tileIndex=idx;t.pipA=a;t.pipB=b;t.rect=CGRectMake(boardRects[i].x0/c.scale,boardRects[i].y0/c.scale,(boardRects[i].x1-boardRects[i].x0)/c.scale,(boardRects[i].y1-boardRects[i].y0)/c.scale);t.confidence=(a>=0&&b>=0)?.90f:.35f;t.zone=@"board";if(![used containsObject:@(idx)]){[used addObject:@(idx)];[board addObject:t];}}
     state.hand=[hand copy];state.board=[board copy];state.confidence=hand.count?(confSum/hand.count):0;
+
+    // Derive open ends from the board adjacency graph. Each tile contributes
+    // two geometric endpoints; an endpoint is closed when it touches another
+    // tile. We only accept exactly two graph endpoints instead of guessing from
+    // the two farthest rectangles.
+    if (board.count == 1) {
+        DominoV2TileObservation *only = board.firstObject;
+        state.end0 = only.pipA;
+        state.end1 = only.pipB;
+        state.endsKnown = YES;
+    } else if (board.count > 1) {
+        NSMutableArray<NSNumber *> *openPips = [NSMutableArray array];
+        CGFloat pad = MAX(4.0, (MIN(W, H) * 0.035) / MAX(1.0, c.scale));
+        for (DominoV2TileObservation *tile in board) {
+            CGRect r = tile.rect;
+            BOOL vertical = r.size.height >= r.size.width;
+            CGPoint p0 = vertical ? CGPointMake(CGRectGetMidX(r), CGRectGetMinY(r)) : CGPointMake(CGRectGetMinX(r), CGRectGetMidY(r));
+            CGPoint p1 = vertical ? CGPointMake(CGRectGetMidX(r), CGRectGetMaxY(r)) : CGPointMake(CGRectGetMaxX(r), CGRectGetMidY(r));
+            BOOL connected0 = NO, connected1 = NO;
+            for (DominoV2TileObservation *other in board) {
+                if (other == tile) continue;
+                CGRect o = other.rect;
+                CGRect expanded = CGRectInset(o, -pad, -pad);
+                if (CGRectContainsPoint(expanded, p0)) connected0 = YES;
+                if (CGRectContainsPoint(expanded, p1)) connected1 = YES;
+            }
+            if (!connected0) [openPips addObject:@(tile.pipA)];
+            if (!connected1) [openPips addObject:@(tile.pipB)];
+        }
+        if (openPips.count == 2) {
+            state.end0 = openPips[0].integerValue;
+            state.end1 = openPips[1].integerValue;
+            state.endsKnown = YES;
+        }
+    }
     NSMutableArray *counts=[NSMutableArray arrayWithObject:@(hand.count)];
     CGRect oppRegions[3]={c.topOpponent,c.leftOpponent,c.rightOpponent};
     for(int k=0;k<3;k++){V2Rect tmp[8];int n=DetectRects(mask,W,H,oppRegions[k],tmp,8);[counts addObject:@(MIN(7,MAX(0,n)))];}
