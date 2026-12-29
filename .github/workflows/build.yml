@@ -9,7 +9,10 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Pin the hosted image so a moving macos-latest label cannot leave the
+    # iOS SDK job queued indefinitely.
+    runs-on: macos-14
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
