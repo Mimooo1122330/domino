@@ -11,7 +11,7 @@ jobs:
   build:
     # Pin the hosted image so a moving macos-latest label cannot leave the
     # iOS SDK job queued indefinitely.
-    runs-on: macos-14
+    runs-on: macos-13
     timeout-minutes: 15
 
     steps:
