@@ -463,7 +463,13 @@ static NSString *GeographicLabelForEnd(CGRect endRect, CGRect otherRect) {
                 int r = rgba[pIdx * 4 + 0];
                 int g = rgba[pIdx * 4 + 1];
                 int b = rgba[pIdx * 4 + 2];
-                if (r > 192 && g > 186 && b > 170 && (b - r) < 12) {
+                // Accept both cream tiles and dimmed neutral-grey tiles. The
+                // previous bright-only mask discarded the dark tiles visible
+                // in the live board screenshot.
+                int maxRGB = MAX(r, MAX(g, b));
+                int minRGB = MIN(r, MIN(g, b));
+                int chroma = maxRGB - minRGB;
+                if (r > 48 && chroma < 32 && abs(g - r) < 27 && abs(b - r) < 27) {
                     boardMask[(size_t)y * W + x] = 1;
                 }
             }
@@ -639,24 +645,12 @@ static NSString *GeographicLabelForEnd(CGRect endRect, CGRect otherRect) {
             e1 = candidates[1];
             hasEnds = YES;
         } else if (openCount > 2) {
-            // Pick the two geographically farthest unconnected ends
-            CGFloat maxD2 = -1.0;
-            int bestI = 0, bestJ = 1;
-            for (int i = 0; i < openCount; i++) {
-                for (int j = i + 1; j < openCount; j++) {
-                    CGFloat dx = CGRectGetMidX(candidates[i].rect) - CGRectGetMidX(candidates[j].rect);
-                    CGFloat dy = CGRectGetMidY(candidates[i].rect) - CGRectGetMidY(candidates[j].rect);
-                    CGFloat d2 = dx * dx + dy * dy;
-                    if (d2 > maxD2) {
-                        maxD2 = d2;
-                        bestI = i;
-                        bestJ = j;
-                    }
-                }
-            }
-            e0 = candidates[bestI];
-            e1 = candidates[bestJ];
-            hasEnds = YES;
+            // More than two open candidates means the visual chain is
+            // ambiguous (usually a dim tile or a false positive). Never pick
+            // the two farthest candidates: that was the source of wrong ends.
+            // The caller will reject this board state and wait for a cleaner
+            // frame instead of sending a bad move to the engine.
+            hasEnds = NO;
         } else {
             e0.rect = HalfRectForTile(boardTiles[0], YES, scale);
             e0.pip  = boardTiles[0].pipA;
@@ -725,7 +719,13 @@ static NSString *GeographicLabelForEnd(CGRect endRect, CGRect otherRect) {
 
     res.debugSummary = [NSString stringWithFormat:@"%@\n%@%@", handLine, boardLine, endsLine];
     res.statusMessage = [NSString stringWithFormat:@"دقة %d×%d — يدك: %d | الأرض: %d", W, H, handCount, boardCount];
-    res.detectedState = mineIndices.count > 0 ? state : nil;
+    // Do not overwrite a running session with an empty or clearly false hand
+    // detection. A standard hand contains at most seven tiles.
+    BOOL boardIsUnambiguous = (boardCount == 0 || hasEnds);
+    res.detectedState = (mineIndices.count >= 1 && mineIndices.count <= 7 && boardIsUnambiguous) ? state : nil;
+    if (!res.detectedState) {
+        res.statusMessage = [NSString stringWithFormat:@"قراءة غير موثوقة %d×%d — تم تجاهلها", W, H];
+    }
     return res;
 }
 

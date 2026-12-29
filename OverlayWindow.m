@@ -31,6 +31,8 @@
 @property (nonatomic, assign) NSUInteger highlightToken;
 @property (nonatomic, assign) BOOL isExpanded;
 @property (nonatomic, assign) BOOL isComputing;
+@property (nonatomic, strong, nullable) NSTimer *scanTimer;
+@property (nonatomic, copy, nullable) NSString *lastScanSignature;
 @end
 
 @implementation OverlayWindow
@@ -254,6 +256,13 @@
         }
         self.frame = [UIScreen mainScreen].bounds;
         self.hidden = NO;
+        if (!self.scanTimer) {
+            self.scanTimer = [NSTimer scheduledTimerWithTimeInterval:0.5
+                                                               target:self
+                                                             selector:@selector(autoScanTick:)
+                                                             userInfo:nil
+                                                              repeats:YES];
+        }
     });
 }
 
@@ -292,6 +301,7 @@
 
 - (void)handleResetSession {
     [[DominoEngine sharedEngine] resetSession];
+    self.lastScanSignature = nil;
     [self clearHighlights];
     [self updateSuggestionText:@"تم تصفير الجلسة — دور جديد"
                        details:@"اضغط «فحص الشاشة» عند بداية الدور"
@@ -387,6 +397,12 @@
 
 #pragma mark - Scan & Compute Pipeline
 
+- (void)autoScanTick:(NSTimer *)timer {
+    if (!self.isComputing && !self.hidden) {
+        [self handleScanAndCompute];
+    }
+}
+
 - (void)handleScanAndCompute {
     if (self.isComputing) return;
     self.isComputing = YES;
@@ -406,6 +422,17 @@
             if (!innerSelf) return;
 
             innerSelf.hidden = NO;
+
+            NSString *signature = [NSString stringWithFormat:@"%@|%@",
+                                   scanResult.debugSummary ?: @"",
+                                   scanResult.statusMessage ?: @""];
+            BOOL unchanged = [signature isEqualToString:innerSelf.lastScanSignature];
+            innerSelf.lastScanSignature = signature;
+            if (unchanged) {
+                innerSelf.isComputing = NO;
+                innerSelf.scanButton.enabled = YES;
+                return;
+            }
 
             if (!scanResult.detectedState) {
                 innerSelf.isComputing = NO;
