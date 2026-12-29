@@ -1,0 +1,41 @@
+name: Build iOS ARM64 Dylib
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect Xcode and iOS SDK
+        run: |
+          xcode-select -p
+          xcrun --sdk iphoneos --show-sdk-path
+          xcrun --sdk iphoneos clang --version
+
+      - name: Compile DominoAssistant.dylib (ARM64 iOS 14.0+)
+        run: |
+          make clean
+          make
+
+      - name: Verify Mach-O binary and signature
+        run: |
+          ls -lh DominoAssistant.dylib
+          file DominoAssistant.dylib
+          otool -L DominoAssistant.dylib
+          codesign -dv --verbose=2 DominoAssistant.dylib
+
+      - name: Upload DominoAssistant.dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DominoAssistant-arm64-dylib
+          path: DominoAssistant.dylib
+          retention-days: 30
