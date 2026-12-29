@@ -9,7 +9,8 @@ COMMON_FLAGS := $(ARCH_FLAGS) -fobjc-arc -O2 -Wall -Wextra -Wno-unused-parameter
 FRAMEWORKS   := -framework UIKit -framework Foundation -framework JavaScriptCore -framework CoreGraphics
 LDFLAGS      := -dynamiclib $(ARCH_FLAGS) -install_name @rpath/$(TARGET_NAME) $(FRAMEWORKS) -lc++
 
-OBJC_OBJS   := $(BUILD_DIR)/OverlayWindow.o $(BUILD_DIR)/ScreenScanner.o $(BUILD_DIR)/Tweak.o
+OBJC_OBJS   := $(BUILD_DIR)/OverlayWindow.o $(BUILD_DIR)/ScreenScanner.o $(BUILD_DIR)/Tweak.o \
+               $(BUILD_DIR)/DominoV2Types.o $(BUILD_DIR)/DominoV2Calibration.o $(BUILD_DIR)/DominoV2TileRecognizer.o
 OBJCXX_OBJS := $(BUILD_DIR)/DominoEngine.o
 ALL_OBJS    := $(OBJC_OBJS) $(OBJCXX_OBJS)
 
@@ -30,6 +31,15 @@ $(BUILD_DIR)/ScreenScanner.o: ScreenScanner.m ScreenScanner.h | $(BUILD_DIR)
 	$(CC) $(COMMON_FLAGS) -c $< -o $@
 
 $(BUILD_DIR)/Tweak.o: Tweak.m DominoEngine.h OverlayWindow.h | $(BUILD_DIR)
+	$(CC) $(COMMON_FLAGS) -c $< -o $@
+
+$(BUILD_DIR)/DominoV2Types.o: DominoV2Types.m DominoV2Types.h | $(BUILD_DIR)
+	$(CC) $(COMMON_FLAGS) -c $< -o $@
+
+$(BUILD_DIR)/DominoV2Calibration.o: DominoV2Calibration.m DominoV2Calibration.h DominoV2Types.h | $(BUILD_DIR)
+	$(CC) $(COMMON_FLAGS) -c $< -o $@
+
+$(BUILD_DIR)/DominoV2TileRecognizer.o: DominoV2TileRecognizer.m DominoV2TileRecognizer.h DominoV2Calibration.h DominoV2Types.h | $(BUILD_DIR)
 	$(CC) $(COMMON_FLAGS) -c $< -o $@
 
 $(TARGET_NAME): $(ALL_OBJS)
